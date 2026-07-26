@@ -757,12 +757,16 @@ class PowerUp:
             color = (100, 200, 255)
             glow_color = (50, 150, 255)
             char = 'B'
+        elif self.type == "invisible":
+            color = (255, 255, 255)
+            glow_color = (0, 255, 255)
+            char = 'I'
         else:
             color = (255, 255, 255)
             glow_color = COLOR_GLOW
             char = '?'
             
-        if self.type == "builder":
+        if self.type in ["builder", "invisible"]:
             # Square blinking icon
             blink = (pygame.time.get_ticks() // 150) % 2 == 0
             alpha = 255 if blink else 100
@@ -899,6 +903,7 @@ class Ball:
         self.speed = 6.0
         self.trail = BallTrail()
         self.launched = False
+        self.invisible_timer = 0.0
         
     def reset(self, paddle):
         self.x = float(paddle.rect.centerx)
@@ -908,6 +913,7 @@ class Ball:
         self.speed = 6.0
         self.launched = False
         self.trail.points.clear()
+        self.invisible_timer = 0.0
         
     def launch(self):
         if not self.launched:
@@ -917,12 +923,18 @@ class Ball:
             self.launched = True
             
     def update(self, dt, paddle, bricks, particles, floating_texts, screen_shake, powerups, can_spawn_multiball=True, can_spawn_rocket=True, can_spawn_builder=False):
+        spawned_mb = False
+        spawned_rocket = False
+        spawned_builder = False
+        
+        if getattr(self, 'invisible_timer', 0) > 0:
+            self.invisible_timer -= dt
+            
         if not self.launched:
             self.x = paddle.rect.centerx
             self.y = paddle.rect.top - self.radius
             return True, False, False, False
             
-        spawned_mb = False
         spawned_rocket = False
         spawned_builder = False
 
@@ -1042,16 +1054,20 @@ class Ball:
                 play_sound('mario_hit')
                 screen_shake.trigger(6, 10)
                 if len(powerups) < 4 and random.random() < 0.20:
-                    choices = ["fire", "superman"]
+                    choices = ["fire", "superman", "invisible"]
                     if can_spawn_multiball: choices.append("multiball")
                     if can_spawn_rocket: choices.append("rocket")
                     if can_spawn_builder: choices.append("builder")
-                    pu_type = random.choice(choices)
-                    powerups.append(PowerUp(brick.rect.centerx, brick.rect.centery, pu_type))
-                    if pu_type == "multiball": spawned_mb = True
-                    if pu_type == "rocket": spawned_rocket = True
-                    if pu_type == "builder": spawned_builder = True
-                    play_sound('spawn')
+                    
+                    active_types = {p.type for p in powerups}
+                    available_choices = [c for c in choices if c not in active_types]
+                    if available_choices:
+                        pu_type = random.choice(available_choices)
+                        powerups.append(PowerUp(brick.rect.centerx, brick.rect.centery, pu_type))
+                        if pu_type == "multiball": spawned_mb = True
+                        if pu_type == "rocket": spawned_rocket = True
+                        if pu_type == "builder": spawned_builder = True
+                        play_sound('spawn')
             else:
                 for _ in range(7):
                     particles.append(Particle(brick.rect.centerx, brick.rect.centery, (210, 218, 235)))
@@ -1069,34 +1085,43 @@ class Ball:
                                                "+5% SPEED", (253, 224, 71), size_scale=1))
             play_sound('mario_hit')
             if len(powerups) < 4 and random.random() < 0.25:
-                choices = ["fire", "superman"]
+                choices = ["fire", "superman", "invisible"]
                 if can_spawn_multiball: choices.append("multiball")
                 if can_spawn_rocket: choices.append("rocket")
                 if can_spawn_builder: choices.append("builder")
-                pu_type = random.choice(choices)
-                powerups.append(PowerUp(brick.rect.centerx, brick.rect.centery, pu_type))
-                if pu_type == "multiball": spawned_mb = True
-                if pu_type == "rocket": spawned_rocket = True
-                if pu_type == "builder": spawned_builder = True
-                play_sound('spawn')
+                
+                active_types = {p.type for p in powerups}
+                available_choices = [c for c in choices if c not in active_types]
+                if available_choices:
+                    pu_type = random.choice(available_choices)
+                    powerups.append(PowerUp(brick.rect.centerx, brick.rect.centery, pu_type))
+                    if pu_type == "multiball": spawned_mb = True
+                    if pu_type == "rocket": spawned_rocket = True
+                    if pu_type == "builder": spawned_builder = True
+                    play_sound('spawn')
             screen_shake.trigger(4, 7)
             
         return spawned_mb, spawned_rocket, spawned_builder
         
-    def draw(self, surface):
+    def draw(self, surface, flash_turquoise=False):
+        if getattr(self, 'invisible_timer', 0) > 0:
+            return
+            
         self.trail.draw(surface)
         
         # Glowing sunset ball shape
         glow_radius = 18
         glow_surf = pygame.Surface((glow_radius * 2, glow_radius * 2), pygame.SRCALPHA)
         
+        color = (64, 224, 208) if (flash_turquoise and (pygame.time.get_ticks() // 100) % 2 == 0) else COLOR_BALL
+        
         for r in range(glow_radius, self.radius, -2):
             ratio = (glow_radius - r) / (glow_radius - self.radius)
             glow_alpha = int(100 * ratio)
-            pygame.draw.circle(glow_surf, (*COLOR_BALL, glow_alpha), (glow_radius, glow_radius), r)
+            pygame.draw.circle(glow_surf, (*color, glow_alpha), (glow_radius, glow_radius), r)
             
         pygame.draw.circle(glow_surf, (255, 255, 255), (glow_radius, glow_radius), self.radius)
-        pygame.draw.circle(glow_surf, COLOR_BALL, (glow_radius, glow_radius), self.radius - 2)
+        pygame.draw.circle(glow_surf, color, (glow_radius, glow_radius), self.radius - 2)
         
         surface.blit(glow_surf, (int(self.x - glow_radius), int(self.y - glow_radius)))
 
@@ -1360,6 +1385,7 @@ def main():
     state = "START"
     level = 1
     leaderboard_data = []
+    leaderboard_scroll = 0
     multiballs_dropped = 0
     rockets_dropped = 0
     transition_timer = 0
@@ -1380,6 +1406,12 @@ def main():
             if event.type == pygame.QUIT:
                 running = False
                 
+            elif event.type == pygame.MOUSEWHEEL:
+                if state == "LEADERBOARD":
+                    leaderboard_scroll -= event.y
+                    max_scroll = max(0, len(leaderboard_data) - 8)
+                    leaderboard_scroll = max(0, min(leaderboard_scroll, max_scroll))
+                    
             elif event.type == pygame.MOUSEBUTTONDOWN:
                 if state == "START":
                     state = "PLAYING"
@@ -1439,7 +1471,8 @@ def main():
                                         leaderboard_data.append((parts[0], int(parts[1]), int(parts[2])))
                         except: pass
                         leaderboard_data.sort(key=lambda x: x[1], reverse=True)
-                        leaderboard_data = leaderboard_data[:8]
+                        leaderboard_data = leaderboard_data[:20]
+                        leaderboard_scroll = 0
                         
                         try:
                             pygame.mixer.music.stop()
@@ -1656,9 +1689,9 @@ def main():
                         if level > 3:
                             paddle_timer = 7.0 * 60
                     elif powerup.type == "multiball" and balls:
-                        # Spawn 7 extra balls from current ball's position
+                        # Spawn 9 extra balls from current ball's position
                         ref = balls[0]
-                        for _ in range(7):
+                        for _ in range(9):
                             nb = Ball()
                             nb.x = ref.x
                             nb.y = ref.y
@@ -1670,7 +1703,7 @@ def main():
                             nb.launched = True
                             balls.append(nb)
                         multiball_timer = 300   # 5 seconds at 60 fps
-                        floating_texts.append(FloatingText(paddle.rect.centerx, paddle.rect.top - 20, "8 BALLS!", (0, 230, 120), size_scale=3))
+                        floating_texts.append(FloatingText(paddle.rect.centerx, paddle.rect.top - 20, "10 BALLS!", (0, 230, 120), size_scale=3))
                         shake.trigger(18, 25)
                         play_sound('explosion')
                         screen_effect.trigger('explosion')
@@ -1722,6 +1755,12 @@ def main():
                         
                         floating_texts.append(FloatingText(paddle.rect.centerx, paddle.rect.top - 20, "BRICKS BUILT!", (150, 150, 255), size_scale=2))
                         play_sound('spawn')
+                    elif powerup.type == "invisible":
+                        for b in balls:
+                            b.invisible_timer = 60.0
+                        floating_texts.append(FloatingText(paddle.rect.centerx, paddle.rect.top - 20, "INVISIBLE!", (255, 255, 255), size_scale=2))
+                        play_sound('grow')
+                        screen_effect.trigger('rainbow')
                     
                     paddle.update()
                     powerups.remove(powerup)
@@ -1780,6 +1819,12 @@ def main():
                 bricks = build_bricks(level)
                 state = "PLAYING"
                 screen_effect.active = None
+                try:
+                    pygame.mixer.music.stop()
+                    pygame.mixer.music.load('src/soundtracks/mario_theme.mp3')
+                    pygame.mixer.music.set_volume(0.4)
+                    pygame.mixer.music.play(-1)
+                except: pass
                 
         elif state == "RECORD_ENTRY":
             starfield.update(dt * 0.4)
@@ -1807,8 +1852,8 @@ def main():
             for brick in bricks:
                 brick.draw(canvas)
             paddle.draw(canvas)
-            for b in balls:
-                b.draw(canvas)
+            for i, b in enumerate(balls):
+                b.draw(canvas, flash_turquoise=(i == 0 and multiball_timer > 0))
             for rock in active_rockets:
                 rock.draw(canvas)
             
@@ -1885,7 +1930,8 @@ def main():
             y = 170
             draw_string(canvas, "RANK  NAME             SCORE   DEATHS", WIDTH // 2 - 280, y, 2, COLOR_HORIZON)
             y += 40
-            for i, (name, sc, dths) in enumerate(leaderboard_data):
+            for i in range(leaderboard_scroll, min(len(leaderboard_data), leaderboard_scroll + 8)):
+                name, sc, dths = leaderboard_data[i]
                 draw_string(canvas, f"{i+1:2d}.   {name:<15} {sc:05d}   {dths:2d}", WIDTH // 2 - 280, y, 2, COLOR_TEXT)
                 y += 35
                 
