@@ -1,13 +1,182 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="en">
   <head>
-    <meta charset="UTF-8" />
-    <link rel="icon" type="image/svg+xml" href="/vite.svg" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>3D Spline Scene Showcase</title>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Neon Breaker - 64-Bit Retro Arcade</title>
+    <link rel="stylesheet" href="style.css">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap" rel="stylesheet">
   </head>
   <body>
-    <div id="root"></div>
-    <script type="module" src="/src/main.tsx"></script>
-  </body>
+    <div class="arcade-room">
+        <div class="neon-ambient-glow"></div>
+        <div class="arcade-cabinet">
+            <!-- Cabinet Header Marquee -->
+            <div class="cabinet-marquee">
+                <span class="marquee-text">NEON BREAKER</span>
+            </div>
+
+            <!-- Screen Bezel -->
+            <div class="screen-bezel">
+                <!-- Instruction bar -->
+                <div class="bezel-top">
+                    <span>INSERT COIN</span>
+                    <span class="score-label">HIGH SCORE: <span id="highScoreText">00000</span></span>
+                </div>
+
+                <!-- CRT Screen Wrap -->
+                <div class="crt-container" id="crtContainer">
+                    <!-- The 64x64 canvas where the pixelated game runs -->
+                    <canvas id="gameCanvas" width="64" height="64"></canvas>
+                    
+                    <!-- Screen overlays for scanline filters, vignettes, flicker, and glass curve -->
+                    <div class="crt-scanlines"></div>
+                    <div class="crt-vignette"></div>
+                    <div class="crt-flicker"></div>
+                    <div class="screen-glare"></div>
+
+                    <!-- Overlay for Title Screen -->
+                    <div class="screen-overlay active" id="startScreen">
+                        <div class="overlay-content">
+                            <h2 class="blink">INSERT COIN</h2>
+                            <p class="click-instruction">CLICK SCREEN TO PLAY</p>
+                            <div class="game-rules">
+                                <p>MOUSE STEERS PADDLE</p>
+                                <p>SPEED INCREASES +10%</p>
+                                <p>ON EVERY BRICK HIT!</p>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Overlay for Game Over Screen -->
+                    <div class="screen-overlay" id="gameOverScreen">
+                        <div class="overlay-content">
+                            <h2 class="game-over-text">GAME OVER</h2>
+                            <p class="score-display">SCORE: <span id="finalScore">00000</span></p>
+                            <p class="blink click-instruction">CLICK TO RESTART</p>
+                        </div>
+                    </div>
+
+                    <!-- Overlay for Victory Screen -->
+                    <div class="screen-overlay" id="victoryScreen">
+                        <div class="overlay-content">
+                            <h2 class="victory-text">VICTORY!</h2>
+                            <p class="score-display">SCORE: <span id="victoryScore">00000</span></p>
+                            <p class="blink click-instruction">CLICK TO CONT.</p>
+                        </div>
+                    </div>
+
+                    <!-- Overlay for Stage 3 Ending Screen -->
+                    <div class="screen-overlay" id="stage3Screen">
+                        <div class="overlay-content">
+                            <h2 class="victory-text" style="color: #ff00ff; text-shadow: 0 0 10px #ff00ff;">THE END</h2>
+                            <p class="score-display" style="font-size: 5px; margin: 4px 0;">THANKS FOR PLAYING!</p>
+                            <p class="score-display">SCORE: <span id="endingScore">00000</span></p>
+                            <p class="blink click-instruction">CLICK TO RESTART</p>
+                        </div>
+                    </div>
+                    <!-- Secret Level Overlay -->
+                    <div class="screen-overlay" id="secretScreen">
+                        <div class="overlay-content">
+                            <img src="https://cdn.discordapp.com/attachments/1154146199608238241/1535723347407544410/image.jpg" class="secret-image" alt="Secret Level"/>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Scoreboard HUD inside bezel but outside the actual 64x64 canvas -->
+                <div class="hud-panel">
+                    <div class="hud-item">
+                        <span class="hud-label">SCORE</span>
+                        <span class="hud-val" id="scoreText">00000</span>
+                    </div>
+                    <div class="hud-item">
+                        <span class="hud-label">SPEED</span>
+                        <span class="hud-val" id="speedText">100%</span>
+                    </div>
+                    <div class="hud-item">
+                        <span class="hud-label">LIVES</span>
+                        <span class="hud-val" id="livesText">❤❤❤</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Arcade Control Panel -->
+            <div class="control-panel">
+                <div class="joystick-assembly">
+                    <div class="joystick-base"></div>
+                    <div class="joystick-shaft"></div>
+                    <div class="joystick-ball"></div>
+                </div>
+                <div class="button-assembly">
+                    <div class="arcade-button red" id="soundBtn"><span class="btn-label">SOUND</span></div>
+                    <div class="arcade-button yellow" id="resetBtn"><span class="btn-label">RESET</span></div>
+                </div>
+                <div class="instruction-plate">
+                    <span>1 PLAYER - SLIDE MOUSE OVER THE CABINET</span>
+                </div>
+            </div>
+        </div>
+    </div>
+    
+    <script src="game.js"></script>
+    <script>
+    function hideScreens() {
+        startScreen.classList.remove('active');
+        gameOverScreen.classList.remove('active');
+        victoryScreen.classList.remove('active');
+        if (stage3Screen) stage3Screen.classList.remove('active');
+        if (secretScreen) secretScreen.classList.remove('active');
+    }
+    function showScreen(el) {
+        el.classList.add('active');
+    }
+    crtContainer.addEventListener('click', () => {
+        if (gameState === STATE_START) {
+            sounds.init();
+            gameState = STATE_PLAYING;
+            hideScreens();
+            initGame(true);
+        } else if (gameState === STATE_PLAYING && balls.some(b => b.attached)) {
+            launchBall();
+        } else if (gameState === STATE_GAMEOVER || gameState === STATE_STAGE3_END) {
+            gameState = STATE_PLAYING;
+            hideScreens();
+            initGame(true);
+        } else if (gameState === STATE_VICTORY) {
+            // Advance to next level or loop levels
+            currentLevelIndex = (currentLevelIndex + 1) % LEVELS.length;
+            // Increase base speed slightly for next round to increase difficulty
+            baseSpeed = Math.min(baseSpeed + 0.05, 1.0);
+            gameState = STATE_PLAYING;
+            hideScreens();
+            initGame(false);
+        }
+    });
+
+    // Secret level activation via Shift+9
+    document.addEventListener('keydown', (e) => {
+        if (e.shiftKey && e.code === 'Digit9') {
+            triggerSecretLevel();
+        }
+    });
+
+    function triggerSecretLevel() {
+        // Show secret overlay
+        if (typeof secretScreen !== 'undefined') {
+            showScreen(secretScreen);
+        }
+        // Play Joker laugh
+        jokerAudio.currentTime = 0;
+        jokerAudio.play();
+        // Auto-hide after 4 seconds and return to start screen
+        setTimeout(() => {
+            hideScreens();
+            // Optionally reset to start screen
+            showScreen(startScreen);
+        }, 4000);
+    }
+    </script>
+</body>
 </html>
